@@ -27,8 +27,50 @@ cargo tauri build
 
 Для разработки: `cargo tauri dev`.
 
-Windows-версию собирает GitHub Actions после каждого push в `main` (или вручную: Actions →
-Windows build → Run workflow). Готовые `zaya-speech.exe` и установщик — внизу страницы сборки, в разделе Artifacts.
+## Сборки и лендинг
+
+Лендинг лежит в `site/`. На сайте нет ссылок на GitHub: установщики отдаются со своего домена
+по адресам `/downloads/Zaya-Speech-...` (nginx добавляет `Content-Disposition: attachment`,
+поэтому файл сразу скачивается).
+
+Каждый push в `main`, тег `v*` или ручной запуск (Actions → Build installers → Run workflow)
+собирает установщики для Windows и macOS (Apple Silicon и Intel). Затем workflow:
+
+1. кладёт установщики в `site/downloads/` и создаёт `downloads/manifest.json` (версия, размеры);
+2. собирает Docker-образ лендинга с этими файлами и публикует его в GHCR:
+   `ghcr.io/unitfact/zaya-speech-landing:latest` (для тега `vX.Y.Z` — ещё и тег `vX.Y.Z`);
+3. если задан секрет `DOKPLOY_WEBHOOK_URL`, дёргает webhook Dokploy для передеплоя.
+
+Публичные GitHub Releases не создаются.
+
+### Деплой в Dokploy
+
+1. Один раз после первой публикации откройте GitHub → Packages → `zaya-speech-landing` →
+   Package settings → Change visibility → **Public**. Либо добавьте в Dokploy Registry доступ
+   к `ghcr.io` (логин GitHub + PAT с правом `read:packages`), если хотите приватный образ.
+2. В Dokploy: Project → Create Service → Application → Provider **Docker** (образ):
+   `ghcr.io/unitfact/zaya-speech-landing:latest`.
+3. Domains → Add Domain: ваш домен, Container Port `80`, включите HTTPS (Let's Encrypt).
+4. Deploy. Для автодеплоя скопируйте Deploy Webhook URL из Dokploy в GitHub →
+   Settings → Secrets and variables → Actions → New secret `DOKPLOY_WEBHOOK_URL`.
+
+Чтобы выпустить новую версию, поднимите версию в `src-tauri/tauri.conf.json` и поставьте тег:
+
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Локальная проверка контейнера (установщики можно положить в `site/downloads/` вручную):
+
+```
+docker build -t zaya-speech-landing .
+docker run --rm -p 8080:80 zaya-speech-landing
+```
+
+Важно для продажи: скрыть ссылки с лендинга недостаточно — пока репозиторий публичный, код и
+сборки доступны через GitHub. Сделайте репозиторий приватным, не публикуйте релизы и добавьте
+оплату/лицензионную проверку перед выдачей файлов (сейчас `/downloads/` отдаёт файлы всем).
 
 ## Управление
 

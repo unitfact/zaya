@@ -1,0 +1,168 @@
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            platform: windows
+            bundles: nsis
+          - os: macos-14
+            label: macOS Apple Silicon
+            platform: macos-arm64
+            bundles: dmg
+          - os: macos-15-intel
+            label: macOS Intel
+            platform: macos-x64
+            bundles: dmg
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Caches dependencies, build output and tauri-cli in ~/.cargo/bin between runs.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install tauri-cli (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! command -v cargo-tauri >/dev/null 2>&1; then
+            cargo install tauri-cli --version "^2" --locked
+          fi
+
+      - name: Install tauri-cli (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command cargo-tauri -ErrorAction SilentlyContinue)) {
+            cargo install tauri-cli --version "^2" --locked
+          }
+
+      - name: Test
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      - name: Build
+        run: cargo tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Prepare artifacts (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          case "${{ matrix.platform }}" in
+            macos-arm64)
+              cp src-tauri/target/release/bundle/dmg/*.dmg dist/Zaya-Speech-macOS-Apple-Silicon.dmg
+              ;;
+            macos-x64)
+              cp src-tauri/target/release/bundle/dmg/*.dmg dist/Zaya-Speech-macOS-Intel.dmg
+              ;;
+          esac
+          ls -lh dist
+
+      - name: Prepare artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe dist/Zaya-Speech-Windows-Setup.exe
+          Copy-Item src-tauri/target/release/zaya-speech.exe dist/Zaya-Speech-Windows-Portable.exe
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zaya-speech-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish landing image
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+
+      - name: Prepare downloads
+        run: |
+          set -euo pipefail
+          mkdir -p site/downloads
+          cp -v downloads/* site/downloads/
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import pathlib
+
+          root = pathlib.Path("site/downloads")
+          conf = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())
+          version = conf["version"]
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          tag = ref_name if ref_name.startswith("v") else f"v{version}"
+          files = [
+              {"name": p.name, "size": p.stat().st_size}
+              for p in sorted(root.iterdir())
+              if p.is_file() and p.name not in {"manifest.json", ".gitkeep"}
+          ]
+          manifest = {
+              "version": version,
+              "tag": tag,
+              "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "files": files,
+          }
+          (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          ls -lh site/downloads
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        run: |
+          set -euo pipefail
+          OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/${OWNER}/zaya-speech-landing"
+          TAGS=(-t "${IMAGE}:latest")
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAGS+=(-t "${IMAGE}:${GITHUB_REF_NAME}")
+          fi
+          docker build "${TAGS[@]}" .
+          docker push "${IMAGE}:latest"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            docker push "${IMAGE}:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Trigger Dokploy deploy
+        if: env.DOKPLOY_WEBHOOK_URL != ''
+        run: curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL" > /dev/null

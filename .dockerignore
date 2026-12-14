@@ -1,0 +1,9 @@
+.git
+.github
+.vscode
+.idea
+src-tauri
+ui
+README.md
+Dockerfile
+.dockerignore
