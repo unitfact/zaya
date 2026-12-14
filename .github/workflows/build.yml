@@ -25,10 +25,6 @@ jobs:
             label: macOS Apple Silicon
             platform: macos-arm64
             bundles: dmg
-          - os: macos-15-intel
-            label: macOS Intel
-            platform: macos-x64
-            bundles: dmg
     steps:
       - uses: actions/checkout@v7
 
@@ -71,9 +67,6 @@ jobs:
           case "${{ matrix.platform }}" in
             macos-arm64)
               cp src-tauri/target/release/bundle/dmg/*.dmg dist/Zaya-Speech-macOS-Apple-Silicon.dmg
-              ;;
-            macos-x64)
-              cp src-tauri/target/release/bundle/dmg/*.dmg dist/Zaya-Speech-macOS-Intel.dmg
               ;;
           esac
           ls -lh dist

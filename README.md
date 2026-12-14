@@ -34,7 +34,7 @@ cargo tauri build
 поэтому файл сразу скачивается).
 
 Каждый push в `main`, тег `v*` или ручной запуск (Actions → Build installers → Run workflow)
-собирает установщики для Windows и macOS (Apple Silicon и Intel). Затем workflow:
+собирает установщики для Windows и macOS (Apple Silicon). Затем workflow:
 
 1. кладёт установщики в `site/downloads/` и создаёт `downloads/manifest.json` (версия, размеры);
 2. собирает Docker-образ лендинга с этими файлами и публикует его в GHCR:
