@@ -18,7 +18,13 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "macOS": {
       "minimumSystemVersion": "14.6"
     }
@@ -26,7 +32,9 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc4OTMzNTVCRjI5RjAyRDkKUldUWkFwL3lXeldUZUxDS3FVd1dsVlFqNGJ2T2ttajZqUlNBMkxFcTVYRW5jRDhUTlFZN1kvNmgK",
-      "endpoints": ["https://example.invalid/updates/latest.json"]
+      "endpoints": [
+        "https://example.invalid/updates/latest.json"
+      ]
     }
   }
 }
