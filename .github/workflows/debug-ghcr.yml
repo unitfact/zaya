@@ -1,0 +1,34 @@
+name: Debug GHCR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect token and registry permissions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "actor=${GITHUB_ACTOR} repo_owner=${GITHUB_REPOSITORY_OWNER}"
+          docker version --format '{{.Server.Version}}'
+          docker buildx version || true
+          curl -sS -u "unitfact:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:unitfact/zaya:pull,push" -o /tmp/ghcr-token.json
+          python3 - <<'PY'
+          import base64, json
+          d = json.load(open('/tmp/ghcr-token.json'))
+          print('token response keys:', list(d))
+          t = d.get('token') or d.get('access_token') or ''
+          print('token length:', len(t))
+          if t.count('.') == 2:
+              p = t.split('.')[1]
+              p += '=' * (-len(p) % 4)
+              print('token payload:', base64.urlsafe_b64decode(p).decode())
+          PY
+          curl -sS -D - -o /dev/null -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/ | grep -iE '^HTTP/|^x-oauth-scopes|^x-accepted' || true
