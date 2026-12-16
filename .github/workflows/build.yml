@@ -24,7 +24,7 @@ jobs:
       - name: Check tag, version and SITE_URL
         id: check
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'http://zaya-landing-otx7zb-77480b-212-83-8-205.sslip.io' }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
@@ -118,7 +118,7 @@ jobs:
       - name: Configure update endpoint
         shell: bash
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'http://zaya-landing-otx7zb-77480b-212-83-8-205.sslip.io' }}
         run: |
           set -euo pipefail
           PY="$(command -v python3 || command -v python)"
@@ -217,7 +217,7 @@ jobs:
       contents: read
       packages: write
     env:
-      SITE_URL: ${{ vars.SITE_URL }}
+      SITE_URL: ${{ vars.SITE_URL || 'http://zaya-landing-otx7zb-77480b-212-83-8-205.sslip.io' }}
       DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v7

@@ -57,6 +57,7 @@ Settings → Secrets and variables → Actions:
   `TAURI_SIGNING_PRIVATE_KEY` — приватный ключ подписи обновлений (содержимое файла ключа);
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — пароль ключа (не нужен, если ключ без пароля).
 - Variables: `SITE_URL` — публичный адрес сайта без завершающего `/`, например `https://zaya.example`.
+  Пока переменная не задана, workflow использует временный адрес `http://zaya-landing-otx7zb-77480b-212-83-8-205.sslip.io` (для HTTP-адреса сборка автоматически разрешает небезопасный транспорт апдейтера). Как только появится постоянный HTTPS-домен, задайте переменную — она имеет приоритет.
 
 Приватный ключ обновлений сгенерирован `cargo tauri signer generate` и лежит на VPS в
 `~/.config/zaya/updater.key`. Публичный ключ прописан в `src-tauri/tauri.conf.json`.
