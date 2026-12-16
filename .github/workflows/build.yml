@@ -3,6 +3,7 @@ name: Build installers
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +25,7 @@ jobs:
         id: check
         env:
           SITE_URL: ${{ vars.SITE_URL }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
           import json
@@ -33,33 +35,40 @@ jobs:
           import sys
           import tomllib
 
-          tag = os.environ["GITHUB_REF_NAME"]
-          match = re.fullmatch(r"v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)", tag)
-          if not match:
-              sys.exit(f"Tag {tag!r} is not a release tag like v1.2.3")
-          version = match.group(1)
-
+          event = os.environ["EVENT_NAME"]
           conf = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())
           cargo = tomllib.loads(pathlib.Path("src-tauri/Cargo.toml").read_text())
-          problems = []
-          if conf.get("version") != version:
-              problems.append(f"src-tauri/tauri.conf.json version is {conf.get('version')!r}, expected {version!r}")
-          if cargo["package"]["version"] != version:
-              problems.append(f"src-tauri/Cargo.toml version is {cargo['package']['version']!r}, expected {version!r}")
-          if problems:
-              sys.exit("Version mismatch with tag " + tag + ":\n  " + "\n  ".join(problems)
-                       + "\nRun scripts/release.sh <version> or bump the version before tagging.")
 
-          site = os.environ.get("SITE_URL", "").strip().rstrip("/")
-          if not site.startswith("https://"):
-              sys.exit(
-                  "Repository variable SITE_URL is not set. Add it in GitHub: "
-                  "Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL = https://<domain>"
-              )
+          if event == "push":
+              tag = os.environ["GITHUB_REF_NAME"]
+              match = re.fullmatch(r"v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)", tag)
+              if not match:
+                  sys.exit(f"Tag {tag!r} is not a release tag like v1.2.3")
+              version = match.group(1)
+              problems = []
+              if conf.get("version") != version:
+                  problems.append(f"src-tauri/tauri.conf.json version is {conf.get('version')!r}, expected {version!r}")
+              if cargo["package"]["version"] != version:
+                  problems.append(f"src-tauri/Cargo.toml version is {cargo['package']['version']!r}, expected {version!r}")
+              if problems:
+                  sys.exit("Version mismatch with tag " + tag + ":\n  " + "\n  ".join(problems)
+                           + "\nRun scripts/release.sh <version> or bump the version before tagging.")
+
+              site = os.environ.get("SITE_URL", "").strip().rstrip("/")
+              if not site.startswith("https://"):
+                  sys.exit(
+                      "Repository variable SITE_URL is not set. Add it in GitHub: "
+                      "Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL = https://<domain>"
+                  )
+              print(f"Releasing v{version} for {site}")
+          else:
+              version = conf.get("version")
+              if conf.get("version") != cargo["package"]["version"]:
+                  sys.exit(f"Version mismatch: tauri.conf.json={conf.get('version')!r}, Cargo.toml={cargo['package']['version']!r}")
+              print(f"Test build v{version} (no publish, no deploy)")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"version={version}\n")
-          print(f"Releasing v{version} for {site}")
           PY
 
   build:
@@ -116,13 +125,24 @@ jobs:
           import os
           import pathlib
 
-          site = os.environ["SITE_URL"].rstrip("/")
+          site = os.environ.get("SITE_URL", "").strip().rstrip("/")
           path = pathlib.Path("src-tauri/tauri.conf.json")
           conf = json.loads(path.read_text())
-          conf.setdefault("plugins", {}).setdefault("updater", {})["endpoints"] = [f"{site}/updates/latest.json"]
+          if site:
+              conf.setdefault("plugins", {}).setdefault("updater", {})["endpoints"] = [f"{site}/updates/latest.json"]
           path.write_text(json.dumps(conf, ensure_ascii=False, indent=2) + "\n")
           print("Updater endpoint:", conf["plugins"]["updater"]["endpoints"])
           PY
+
+      - name: Check signing key
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::GitHub secret TAURI_SIGNING_PRIVATE_KEY is not set"
+            exit 1
+          fi
 
       - name: Test
         working-directory: src-tauri
@@ -184,6 +204,7 @@ jobs:
   publish:
     name: Publish landing image
     needs: [verify, build]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read

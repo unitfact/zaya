@@ -35,7 +35,9 @@ cargo tauri build
 запросов у сайта нет.
 
 Сборка и публикация запускаются **только по тегу** `vX.Y.Z` (push в `main` ничего не собирает).
-Workflow (`.github/workflows/build.yml`):
+Ручной запуск Actions → Build installers → Run workflow собирает и проверяет установщики без
+публикации и деплоя (пригодится для теста до появления домена и Dokploy). Workflow
+(`.github/workflows/build.yml`):
 
 1. проверяет, что версия в `tauri.conf.json` и `Cargo.toml` совпадает с тегом, и что задана
    переменная репозитория `SITE_URL` (например `https://example.com`);
