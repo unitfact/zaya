@@ -2,16 +2,69 @@ name: Build installers
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  verify:
+    name: Verify version and site URL
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check tag, version and SITE_URL
+        id: check
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+          import tomllib
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          match = re.fullmatch(r"v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)", tag)
+          if not match:
+              sys.exit(f"Tag {tag!r} is not a release tag like v1.2.3")
+          version = match.group(1)
+
+          conf = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())
+          cargo = tomllib.loads(pathlib.Path("src-tauri/Cargo.toml").read_text())
+          problems = []
+          if conf.get("version") != version:
+              problems.append(f"src-tauri/tauri.conf.json version is {conf.get('version')!r}, expected {version!r}")
+          if cargo["package"]["version"] != version:
+              problems.append(f"src-tauri/Cargo.toml version is {cargo['package']['version']!r}, expected {version!r}")
+          if problems:
+              sys.exit("Version mismatch with tag " + tag + ":\n  " + "\n  ".join(problems)
+                       + "\nRun scripts/release.sh <version> or bump the version before tagging.")
+
+          site = os.environ.get("SITE_URL", "").strip().rstrip("/")
+          if not site.startswith("https://"):
+              sys.exit(
+                  "Repository variable SITE_URL is not set. Add it in GitHub: "
+                  "Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL = https://<domain>"
+              )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+          print(f"Releasing v{version} for {site}")
+          PY
+
   build:
     name: ${{ matrix.label }}
+    needs: verify
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +77,7 @@ jobs:
           - os: macos-15
             label: macOS Apple Silicon
             platform: macos-arm64
-            bundles: dmg
+            bundles: app,dmg
     steps:
       - uses: actions/checkout@v7
 
@@ -51,11 +104,34 @@ jobs:
             cargo install tauri-cli --version "^2" --locked
           }
 
+      - name: Configure update endpoint
+        shell: bash
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          PY="$(command -v python3 || command -v python)"
+          "$PY" - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          site = os.environ["SITE_URL"].rstrip("/")
+          path = pathlib.Path("src-tauri/tauri.conf.json")
+          conf = json.loads(path.read_text())
+          conf.setdefault("plugins", {}).setdefault("updater", {})["endpoints"] = [f"{site}/updates/latest.json"]
+          path.write_text(json.dumps(conf, ensure_ascii=False, indent=2) + "\n")
+          print("Updater endpoint:", conf["plugins"]["updater"]["endpoints"])
+          PY
+
       - name: Test
         working-directory: src-tauri
         run: cargo test --lib
 
       - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: cargo tauri build --bundles ${{ matrix.bundles }}
 
       - name: Prepare artifacts (macOS)
@@ -64,11 +140,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          case "${{ matrix.platform }}" in
-            macos-arm64)
-              cp src-tauri/target/release/bundle/dmg/*.dmg dist/Zaya-Speech-macOS-Apple-Silicon.dmg
-              ;;
-          esac
+          dmgs=("$PWD"/src-tauri/target/release/bundle/dmg/*.dmg)
+          [ -f "${dmgs[0]}" ] || { echo "DMG not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
+          cp "${dmgs[0]}" dist/Zaya-Speech-macOS-Apple-Silicon.dmg
+
+          archives=("$PWD"/src-tauri/target/release/bundle/macos/*.app.tar.gz)
+          [ -f "${archives[0]}" ] || { echo "Updater archive not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
+          cp "${archives[0]}" dist/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz
+          [ -f "${archives[0]}.sig" ] || { echo "Updater signature not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
+          cp "${archives[0]}.sig" dist/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig
           ls -lh dist
 
       - name: Prepare artifacts (Windows)
@@ -76,8 +156,23 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe dist/Zaya-Speech-Windows-Setup.exe
-          Copy-Item src-tauri/target/release/zaya-speech.exe dist/Zaya-Speech-Windows-Portable.exe
+
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) { Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName; throw "NSIS setup exe not found" }
+          Copy-Item $setup.FullName dist/Zaya-Speech-Windows-Setup.exe
+
+          $portable = "src-tauri/target/release/zaya-speech.exe"
+          if (-not (Test-Path $portable)) { throw "Portable exe not found" }
+          Copy-Item $portable dist/Zaya-Speech-Windows-Portable.exe
+
+          $updaterZip = Get-ChildItem src-tauri/target/release/bundle/nsis/*.nsis.zip -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $updaterZip) { Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName; throw "Updater zip not found" }
+          Copy-Item $updaterZip.FullName dist/Zaya-Speech-Windows-Setup.nsis.zip
+
+          $updaterSig = Get-ChildItem src-tauri/target/release/bundle/nsis/*.nsis.zip.sig -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $updaterSig) { throw "Updater signature not found" }
+          Copy-Item $updaterSig.FullName dist/Zaya-Speech-Windows-Setup.nsis.zip.sig
+
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v7
@@ -88,12 +183,13 @@ jobs:
 
   publish:
     name: Publish landing image
-    needs: build
+    needs: [verify, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     env:
+      SITE_URL: ${{ vars.SITE_URL }}
       DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v7
@@ -103,37 +199,65 @@ jobs:
           path: downloads
           merge-multiple: true
 
-      - name: Prepare downloads
+      - name: Prepare downloads and update manifest
         run: |
           set -euo pipefail
-          mkdir -p site/downloads
-          cp -v downloads/* site/downloads/
+          mkdir -p site/downloads site/updates
+          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.dmg site/downloads/
+          cp -v downloads/Zaya-Speech-Windows-Setup.exe site/downloads/
+          cp -v downloads/Zaya-Speech-Windows-Portable.exe site/downloads/
+          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz site/updates/
+          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig site/updates/
+          cp -v downloads/Zaya-Speech-Windows-Setup.nsis.zip site/updates/
+          cp -v downloads/Zaya-Speech-Windows-Setup.nsis.zip.sig site/updates/
+
           python3 - <<'PY'
           import datetime
           import json
           import os
           import pathlib
 
+          site = os.environ["SITE_URL"].rstrip("/")
+          if not site.startswith("https://"):
+              raise SystemExit("SITE_URL variable is not set")
+
           root = pathlib.Path("site/downloads")
+          updates = pathlib.Path("site/updates")
           conf = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())
           version = conf["version"]
-          ref_name = os.environ.get("GITHUB_REF_NAME", "")
-          tag = ref_name if ref_name.startswith("v") else f"v{version}"
+          tag = os.environ["GITHUB_REF_NAME"]
+          now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
           files = [
               {"name": p.name, "size": p.stat().st_size}
               for p in sorted(root.iterdir())
               if p.is_file() and p.name not in {"manifest.json", ".gitkeep"}
           ]
-          manifest = {
-              "version": version,
-              "tag": tag,
-              "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
-              "files": files,
-          }
+          manifest = {"version": version, "tag": tag, "built_at": now, "files": files}
           (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+
+          darwin_sig = (updates / "Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig").read_text().strip()
+          windows_sig = (updates / "Zaya-Speech-Windows-Setup.nsis.zip.sig").read_text().strip()
+          latest = {
+              "version": version,
+              "notes": f"Zaya Speech {version}",
+              "pub_date": now,
+              "platforms": {
+                  "darwin-aarch64": {
+                      "signature": darwin_sig,
+                      "url": f"{site}/updates/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz",
+                  },
+                  "windows-x86_64": {
+                      "signature": windows_sig,
+                      "url": f"{site}/updates/Zaya-Speech-Windows-Setup.nsis.zip",
+                  },
+              },
+          }
+          (updates / "latest.json").write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n")
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          print(json.dumps(latest, ensure_ascii=False, indent=2))
           PY
-          ls -lh site/downloads
+          ls -lh site/downloads site/updates
 
       - uses: docker/login-action@v4
         with:
@@ -146,16 +270,15 @@ jobs:
           set -euo pipefail
           OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           IMAGE="ghcr.io/${OWNER}/zaya-speech-landing"
-          TAGS=(-t "${IMAGE}:latest")
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAGS+=(-t "${IMAGE}:${GITHUB_REF_NAME}")
-          fi
+          TAGS=(-t "${IMAGE}:latest" -t "${IMAGE}:${GITHUB_REF_NAME}")
           docker build "${TAGS[@]}" .
           docker push "${IMAGE}:latest"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            docker push "${IMAGE}:${GITHUB_REF_NAME}"
-          fi
+          docker push "${IMAGE}:${GITHUB_REF_NAME}"
 
       - name: Trigger Dokploy deploy
-        if: env.DOKPLOY_WEBHOOK_URL != ''
-        run: curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL" > /dev/null
+        run: |
+          if [ -z "${DOKPLOY_WEBHOOK_URL}" ]; then
+            echo "::error::GitHub secret DOKPLOY_WEBHOOK_URL is not set"
+            exit 1
+          fi
+          curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL" > /dev/null

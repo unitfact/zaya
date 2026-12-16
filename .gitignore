@@ -2,3 +2,4 @@ src-tauri/target/
 src-tauri/gen/
 site/downloads/*
 !site/downloads/.gitkeep
+site/updates/

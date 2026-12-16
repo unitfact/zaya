@@ -370,8 +370,33 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Downloads a newer release in the background on launch, installs it and restarts the app.
+#[cfg(not(debug_assertions))]
+fn spawn_update_check(app: AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+
+    tauri::async_runtime::spawn(async move {
+        let result: anyhow::Result<()> = async {
+            let Some(update) = app.updater()?.check().await? else { return Ok(()) };
+            eprintln!("updater: installing version {}", update.version);
+            update.download_and_install(|_chunk, _total| {}, || {}).await?;
+            if cfg!(target_os = "windows") {
+                // On Windows the installer exits the app before installing and restarts it.
+                Ok(())
+            } else {
+                app.restart()
+            }
+        }
+        .await;
+        if let Err(error) = result {
+            eprintln!("updater: {error:#}");
+        }
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             initial_state,
             panel_state,
@@ -452,6 +477,10 @@ pub fn run() {
                 let _ = handle.emit_to(OVERLAY, "captions", captions);
                 update_click_through(&handle);
             });
+
+            #[cfg(not(debug_assertions))]
+            spawn_update_check(app.handle().clone());
+
             Ok(())
         })
         .run(tauri::generate_context!())

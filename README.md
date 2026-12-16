@@ -31,35 +31,63 @@ cargo tauri build
 
 Лендинг лежит в `site/`. На сайте нет ссылок на GitHub: установщики отдаются со своего домена
 по адресам `/downloads/Zaya-Speech-...` (nginx добавляет `Content-Disposition: attachment`,
-поэтому файл сразу скачивается).
+поэтому файл сразу скачивается). Шрифт Inter лежит в репозитории (`site/fonts/`), внешних
+запросов у сайта нет.
 
-Каждый push в `main`, тег `v*` или ручной запуск (Actions → Build installers → Run workflow)
-собирает установщики для Windows и macOS (Apple Silicon). Затем workflow:
+Сборка и публикация запускаются **только по тегу** `vX.Y.Z` (push в `main` ничего не собирает).
+Workflow (`.github/workflows/build.yml`):
 
-1. кладёт установщики в `site/downloads/` и создаёт `downloads/manifest.json` (версия, размеры);
-2. собирает Docker-образ лендинга с этими файлами и публикует его в GHCR:
-   `ghcr.io/unitfact/zaya-speech-landing:latest` (для тега `vX.Y.Z` — ещё и тег `vX.Y.Z`);
-3. если задан секрет `DOKPLOY_WEBHOOK_URL`, дёргает webhook Dokploy для передеплоя.
+1. проверяет, что версия в `tauri.conf.json` и `Cargo.toml` совпадает с тегом, и что задана
+   переменная репозитория `SITE_URL` (например `https://example.com`);
+2. собирает установщики для Windows x64 (NSIS + portable) и macOS Apple Silicon (DMG и
+   `.app.tar.gz` для автообновления) и подписывает артефакты обновления ключом Tauri;
+3. кладёт установщики в `site/downloads/` с `manifest.json` (версия, размеры), а артефакты
+   обновления и `latest.json` — в `site/updates/`;
+4. собирает Docker-образ лендинга и публикует его в приватный GHCR:
+   `ghcr.io/unitfact/zaya-speech-landing:latest` и `:vX.Y.Z`;
+5. дёргает webhook Dokploy (`DOKPLOY_WEBHOOK_URL`) для передеплоя.
 
-Публичные GitHub Releases не создаются.
+### Секреты и переменные GitHub
+
+Settings → Secrets and variables → Actions:
+
+- Secrets: `DOKPLOY_WEBHOOK_URL` — Deploy Webhook URL приложения в Dokploy;
+  `TAURI_SIGNING_PRIVATE_KEY` — приватный ключ подписи обновлений (содержимое файла ключа);
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — пароль ключа (не нужен, если ключ без пароля).
+- Variables: `SITE_URL` — публичный адрес сайта без завершающего `/`, например `https://zaya.example`.
+
+Приватный ключ обновлений сгенерирован `cargo tauri signer generate` и лежит на VPS в
+`~/.config/zaya-speech/updater.key`. Публичный ключ прописан в `src-tauri/tauri.conf.json`.
+Если потерять приватный ключ, уже установленные приложения перестанут получать обновления.
+
+### Автообновление
+
+Приложение при запуске (в release-сборке) проверяет `<SITE_URL>/updates/latest.json` — адрес
+подставляется workflow при сборке. Если есть версия новее, она скачивается в фоне,
+устанавливается, и приложение перезапускается. На Windows обновляется установленная версия
+(NSIS); portable `.exe` не обновляется. На macOS приложение должно лежать в «Программах».
 
 ### Деплой в Dokploy
 
-1. Один раз после первой публикации откройте GitHub → Packages → `zaya-speech-landing` →
-   Package settings → Change visibility → **Public**. Либо добавьте в Dokploy Registry доступ
-   к `ghcr.io` (логин GitHub + PAT с правом `read:packages`), если хотите приватный образ.
-2. В Dokploy: Project → Create Service → Application → Provider **Docker** (образ):
-   `ghcr.io/unitfact/zaya-speech-landing:latest`.
-3. Domains → Add Domain: ваш домен, Container Port `80`, включите HTTPS (Let's Encrypt).
-4. Deploy. Для автодеплоя скопируйте Deploy Webhook URL из Dokploy в GitHub →
-   Settings → Secrets and variables → Actions → New secret `DOKPLOY_WEBHOOK_URL`.
+Dokploy стоит на отдельном сервере. Образ в GHCR приватный, поэтому в Dokploy нужны
+учётные данные registry:
 
-Чтобы выпустить новую версию, поднимите версию в `src-tauri/tauri.conf.json` и поставьте тег:
+1. GitHub → Settings → Developer settings → Personal access tokens (classic) → Generate new token
+   со scope `read:packages`. Скопировать токен.
+2. В Dokploy добавьте registry: URL `ghcr.io`, логин — ваш GitHub-логин, пароль — токен.
+3. Dokploy → Project → Create Service → Application → Provider **Docker** (образ):
+   `ghcr.io/unitfact/zaya-speech-landing:latest`, выберите созданный registry.
+4. Domains → Add Domain: ваш домен, Container Port `80`, включите HTTPS (Let's Encrypt).
+5. Скопируйте Deploy Webhook URL приложения в GitHub secret `DOKPLOY_WEBHOOK_URL`.
+
+Чтобы выпустить новую версию:
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+scripts/release.sh 0.3.0
 ```
+
+Скрипт поднимает версию в `tauri.conf.json`, `Cargo.toml` и `Cargo.lock`, коммитит, ставит тег
+`v0.3.0` и пушит — дальше всё делает GitHub Actions.
 
 Локальная проверка контейнера (установщики можно положить в `site/downloads/` вручную):
 
@@ -68,9 +96,9 @@ docker build -t zaya-speech-landing .
 docker run --rm -p 8080:80 zaya-speech-landing
 ```
 
-Важно для продажи: скрыть ссылки с лендинга недостаточно — пока репозиторий публичный, код и
-сборки доступны через GitHub. Сделайте репозиторий приватным, не публикуйте релизы и добавьте
-оплату/лицензионную проверку перед выдачей файлов (сейчас `/downloads/` отдаёт файлы всем).
+Важно для продажи: репозиторий и образ в GHCR приватные, публичных GitHub Releases нет, но
+сейчас идёт бесплатная бета — `/downloads/` на сайте отдаёт файлы всем. Перед продажей нужно
+добавить оплату/лицензионную проверку и закрыть выдачу установщиков (и обновлений).
 
 ## Управление
 
