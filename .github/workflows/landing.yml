@@ -1,0 +1,58 @@
+name: Deploy landing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "deploy/**"
+      - "Dockerfile.landing"
+      - ".github/workflows/landing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: landing-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push landing image
+        run: |
+          set -euo pipefail
+          OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/${OWNER}/zaya"
+          ok=0
+          for attempt in 1 2 3; do
+            if docker build -f Dockerfile.landing -t "${IMAGE}:latest" .; then
+              ok=1
+              break
+            fi
+            echo "docker build failed (attempt ${attempt}/3)"
+            sleep $((attempt * 10))
+          done
+          [ "$ok" = 1 ]
+          docker push "${IMAGE}:latest"
+
+      - name: Trigger Dokploy deploy
+        run: |
+          if [ -z "${DOKPLOY_WEBHOOK_URL}" ]; then
+            echo "::error::GitHub secret DOKPLOY_WEBHOOK_URL is not set"
+            exit 1
+          fi
+          curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL" > /dev/null

@@ -34,7 +34,7 @@ cargo tauri build
 поэтому файл сразу скачивается). Шрифт Inter лежит в репозитории (`site/fonts/`), внешних
 запросов у сайта нет.
 
-Сборка и публикация запускаются **только по тегу** `vX.Y.Z` (push в `main` ничего не собирает).
+Полная сборка приложения и публикация установщиков запускаются **только по тегу** `vX.Y.Z`.
 Ручной запуск Actions → Build installers → Run workflow собирает и проверяет установщики без
 публикации и деплоя (пригодится для теста до появления домена и Dokploy). Workflow
 (`.github/workflows/build.yml`):
@@ -48,6 +48,12 @@ cargo tauri build
 4. собирает Docker-образ лендинга и публикует его в приватный GHCR:
    `ghcr.io/unitfact/zaya:latest` и `:vX.Y.Z`;
 5. дёргает webhook Dokploy (`DOKPLOY_WEBHOOK_URL`) для передеплоя.
+
+Правки только лендинга (`site/`, `deploy/nginx.conf`, `Dockerfile.landing`) применяются
+обычным пушем в `main`: workflow `.github/workflows/landing.yml` пересобирает
+`ghcr.io/unitfact/zaya:latest` из `Dockerfile.landing` и дёргает Dokploy. Установщики и
+`updates/` при этом копируются из предыдущего `:latest`, поэтому версию приложения поднимать
+не нужно. Если менялась логика/версия приложения — нужен новый тег через `scripts/release.sh`.
 
 ### Секреты и переменные GitHub
 
