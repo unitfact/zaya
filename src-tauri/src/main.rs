@@ -1,3 +1,3 @@
 fn main() {
-    zaya::run()
+    zaya_lib::run()
 }

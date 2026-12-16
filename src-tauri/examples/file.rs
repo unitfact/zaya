@@ -6,11 +6,11 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use zaya::asr::{Parakeet, SAMPLE_RATE};
-use zaya::audio::Resampler;
-use zaya::streaming::StreamingTranscriber;
-use zaya::vad::Vad;
-use zaya::model;
+use zaya_lib::asr::{Parakeet, SAMPLE_RATE};
+use zaya_lib::audio::Resampler;
+use zaya_lib::streaming::StreamingTranscriber;
+use zaya_lib::vad::Vad;
+use zaya_lib::model;
 
 fn read_wav(path: &str) -> Result<Vec<f32>> {
     let data = std::fs::read(path)?;
