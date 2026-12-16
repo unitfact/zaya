@@ -1,4 +1,4 @@
-//! Zaya Speech: live captions for any audio playing on the computer.
+//! Zaya: live captions for any audio playing on the computer.
 
 pub mod asr;
 pub mod audio;
@@ -155,7 +155,7 @@ fn set_tray_recording(app: &AppHandle, on: bool) {
     let bytes = if on { TRAY_ICON_RECORDING } else { TRAY_ICON };
     if let (Some(tray), Ok(icon)) = (app.tray_by_id("tray"), tauri::image::Image::from_bytes(bytes)) {
         let _ = if on { tray.set_icon(Some(icon)) } else { tray.set_icon_templated(Some(icon)) };
-        let _ = tray.set_tooltip(Some(if on { "Zaya Speech — идёт запись" } else { "Zaya Speech — субтитры" }));
+        let _ = tray.set_tooltip(Some(if on { "Zaya — идёт запись" } else { "Zaya — субтитры" }));
     }
 }
 
@@ -177,7 +177,7 @@ fn stop_recording(app: AppHandle) -> Result<Option<String>, String> {
     Ok(path.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())))
 }
 
-/// Writes the recorded text to Documents/Zaya Speech/Субтитры <date time>.txt.
+/// Writes the recorded text to Documents/Zaya/Субтитры <date time>.txt.
 fn save_recording(app: &AppHandle) -> anyhow::Result<Option<PathBuf>> {
     let state = app.state::<State>();
     let Some(transcript) = state.recording.lock().unwrap().take() else { return Ok(None) };
@@ -187,7 +187,7 @@ fn save_recording(app: &AppHandle) -> anyhow::Result<Option<PathBuf>> {
     if text.is_empty() {
         return Ok(None);
     }
-    let dir = app.path().document_dir()?.join("Zaya Speech");
+    let dir = app.path().document_dir()?.join("Zaya");
     std::fs::create_dir_all(&dir)?;
     let when = chrono::Local::now() - started.map_or(chrono::Duration::zero(), |t| chrono::Duration::from_std(t.elapsed()).unwrap_or_default());
     let mut path = dir.join(format!("Субтитры {}.txt", when.format("%Y-%m-%d %H-%M")));
@@ -328,7 +328,7 @@ fn show_panel(app: &AppHandle, icon: tauri::Rect) {
 
 fn build_panel(app: &AppHandle) -> tauri::Result<()> {
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("panel.html".into()))
-        .title("Zaya Speech")
+        .title("Zaya")
         .inner_size(300.0, 380.0)
         .resizable(false)
         .transparent(true)
@@ -352,7 +352,7 @@ fn build_panel(app: &AppHandle) -> tauri::Result<()> {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id("tray")
         .icon_templated(tauri::image::Image::from_bytes(TRAY_ICON)?)
-        .tooltip("Zaya Speech — субтитры")
+        .tooltip("Zaya — субтитры")
         .on_tray_icon_event(|tray, event| {
             let TrayIconEvent::Click { rect, button_state: MouseButtonState::Up, .. } = event else { return };
             let app = tray.app_handle();
@@ -430,7 +430,7 @@ pub fn run() {
             });
 
             let win = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("index.html".into()))
-                .title("Zaya Speech")
+                .title("Zaya")
                 .inner_size(settings.width, settings.height())
                 .min_inner_size(300.0, 40.0)
                 .transparent(true)
@@ -484,5 +484,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Zaya Speech");
+        .expect("error while running Zaya");
 }

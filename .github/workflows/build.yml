@@ -162,13 +162,13 @@ jobs:
           mkdir -p dist
           dmgs=("$PWD"/src-tauri/target/release/bundle/dmg/*.dmg)
           [ -f "${dmgs[0]}" ] || { echo "DMG not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
-          cp "${dmgs[0]}" dist/Zaya-Speech-macOS-Apple-Silicon.dmg
+          cp "${dmgs[0]}" dist/Zaya-macOS-Apple-Silicon.dmg
 
           archives=("$PWD"/src-tauri/target/release/bundle/macos/*.app.tar.gz)
           [ -f "${archives[0]}" ] || { echo "Updater archive not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
-          cp "${archives[0]}" dist/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz
+          cp "${archives[0]}" dist/Zaya-macOS-Apple-Silicon.app.tar.gz
           [ -f "${archives[0]}.sig" ] || { echo "Updater signature not found"; find src-tauri/target/release/bundle -maxdepth 3; exit 1; }
-          cp "${archives[0]}.sig" dist/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig
+          cp "${archives[0]}.sig" dist/Zaya-macOS-Apple-Silicon.app.tar.gz.sig
           ls -lh dist
 
       - name: Prepare artifacts (Windows)
@@ -179,25 +179,25 @@ jobs:
 
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $setup) { Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName; throw "NSIS setup exe not found" }
-          Copy-Item $setup.FullName dist/Zaya-Speech-Windows-Setup.exe
+          Copy-Item $setup.FullName dist/Zaya-Windows-Setup.exe
 
-          $portable = "src-tauri/target/release/zaya-speech.exe"
+          $portable = "src-tauri/target/release/zaya.exe"
           if (-not (Test-Path $portable)) { throw "Portable exe not found" }
-          Copy-Item $portable dist/Zaya-Speech-Windows-Portable.exe
+          Copy-Item $portable dist/Zaya-Windows-Portable.exe
 
           $updaterZip = Get-ChildItem src-tauri/target/release/bundle/nsis/*.nsis.zip -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $updaterZip) { Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName; throw "Updater zip not found" }
-          Copy-Item $updaterZip.FullName dist/Zaya-Speech-Windows-Setup.nsis.zip
+          Copy-Item $updaterZip.FullName dist/Zaya-Windows-Setup.nsis.zip
 
           $updaterSig = Get-ChildItem src-tauri/target/release/bundle/nsis/*.nsis.zip.sig -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $updaterSig) { throw "Updater signature not found" }
-          Copy-Item $updaterSig.FullName dist/Zaya-Speech-Windows-Setup.nsis.zip.sig
+          Copy-Item $updaterSig.FullName dist/Zaya-Windows-Setup.nsis.zip.sig
 
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zaya-speech-${{ matrix.platform }}
+          name: zaya-${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
 
@@ -224,13 +224,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/downloads site/updates
-          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.dmg site/downloads/
-          cp -v downloads/Zaya-Speech-Windows-Setup.exe site/downloads/
-          cp -v downloads/Zaya-Speech-Windows-Portable.exe site/downloads/
-          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz site/updates/
-          cp -v downloads/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig site/updates/
-          cp -v downloads/Zaya-Speech-Windows-Setup.nsis.zip site/updates/
-          cp -v downloads/Zaya-Speech-Windows-Setup.nsis.zip.sig site/updates/
+          cp -v downloads/Zaya-macOS-Apple-Silicon.dmg site/downloads/
+          cp -v downloads/Zaya-Windows-Setup.exe site/downloads/
+          cp -v downloads/Zaya-Windows-Portable.exe site/downloads/
+          cp -v downloads/Zaya-macOS-Apple-Silicon.app.tar.gz site/updates/
+          cp -v downloads/Zaya-macOS-Apple-Silicon.app.tar.gz.sig site/updates/
+          cp -v downloads/Zaya-Windows-Setup.nsis.zip site/updates/
+          cp -v downloads/Zaya-Windows-Setup.nsis.zip.sig site/updates/
 
           python3 - <<'PY'
           import datetime
@@ -257,20 +257,20 @@ jobs:
           manifest = {"version": version, "tag": tag, "built_at": now, "files": files}
           (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
-          darwin_sig = (updates / "Zaya-Speech-macOS-Apple-Silicon.app.tar.gz.sig").read_text().strip()
-          windows_sig = (updates / "Zaya-Speech-Windows-Setup.nsis.zip.sig").read_text().strip()
+          darwin_sig = (updates / "Zaya-macOS-Apple-Silicon.app.tar.gz.sig").read_text().strip()
+          windows_sig = (updates / "Zaya-Windows-Setup.nsis.zip.sig").read_text().strip()
           latest = {
               "version": version,
-              "notes": f"Zaya Speech {version}",
+              "notes": f"Zaya {version}",
               "pub_date": now,
               "platforms": {
                   "darwin-aarch64": {
                       "signature": darwin_sig,
-                      "url": f"{site}/updates/Zaya-Speech-macOS-Apple-Silicon.app.tar.gz",
+                      "url": f"{site}/updates/Zaya-macOS-Apple-Silicon.app.tar.gz",
                   },
                   "windows-x86_64": {
                       "signature": windows_sig,
-                      "url": f"{site}/updates/Zaya-Speech-Windows-Setup.nsis.zip",
+                      "url": f"{site}/updates/Zaya-Windows-Setup.nsis.zip",
                   },
               },
           }
@@ -290,7 +290,7 @@ jobs:
         run: |
           set -euo pipefail
           OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
-          IMAGE="ghcr.io/${OWNER}/zaya-speech-landing"
+          IMAGE="ghcr.io/${OWNER}/zaya"
           TAGS=(-t "${IMAGE}:latest" -t "${IMAGE}:${GITHUB_REF_NAME}")
           docker build "${TAGS[@]}" .
           docker push "${IMAGE}:latest"

@@ -1,11 +1,11 @@
 [package]
-name = "zaya-speech"
+name = "zaya"
 version = "0.2.0"
 edition = "2021"
 description = "Live captions for any system audio"
 
 [lib]
-name = "zaya_speech_lib"
+name = "zaya"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

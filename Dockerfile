@@ -1,7 +1,7 @@
 FROM nginx:alpine
 
-LABEL org.opencontainers.image.source="https://github.com/unitfact/zaya-speech"
-LABEL org.opencontainers.image.description="Zaya Speech landing page"
+LABEL org.opencontainers.image.source="https://github.com/unitfact/zaya"
+LABEL org.opencontainers.image.description="Zaya landing page"
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY site/ /usr/share/nginx/html/

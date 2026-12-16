@@ -32,7 +32,7 @@ record.addEventListener("click", async () => {
     recordingSince = null;
     try {
       const name = await invoke("stop_recording");
-      lastResult = name ? "файл в Документах → Zaya Speech" : "ничего не записано";
+      lastResult = name ? "файл в Документах → Zaya" : "ничего не записано";
     } catch (e) {
       lastResult = `не удалось сохранить: ${e}`;
     }

@@ -6,11 +6,11 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use zaya_speech_lib::asr::{Parakeet, SAMPLE_RATE};
-use zaya_speech_lib::audio::Resampler;
-use zaya_speech_lib::streaming::StreamingTranscriber;
-use zaya_speech_lib::vad::Vad;
-use zaya_speech_lib::model;
+use zaya::asr::{Parakeet, SAMPLE_RATE};
+use zaya::audio::Resampler;
+use zaya::streaming::StreamingTranscriber;
+use zaya::vad::Vad;
+use zaya::model;
 
 fn read_wav(path: &str) -> Result<Vec<f32>> {
     let data = std::fs::read(path)?;
@@ -51,8 +51,8 @@ fn main() -> Result<()> {
     audio.extend(vec![0.0; SAMPLE_RATE * 2]); // trailing silence finalizes the last phrase
 
     let t = Instant::now();
-    let dir = model::ensure(&std::env::temp_dir().join("zaya-speech-models"), |d, n| eprint!("\r{}%", d * 100 / n))?;
-    let env = ort::init().with_name("zaya-speech").build()?;
+    let dir = model::ensure(&std::env::temp_dir().join("zaya-models"), |d, n| eprint!("\r{}%", d * 100 / n))?;
+    let env = ort::init().with_name("zaya").build()?;
     let mut tr = StreamingTranscriber::new(Parakeet::load(&env, &dir)?, Vad::new(&env)?);
     eprintln!("Модель загружена за {:.1} с", t.elapsed().as_secs_f64());
 

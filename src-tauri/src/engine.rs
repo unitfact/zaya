@@ -53,7 +53,7 @@ fn run(data_dir: &std::path::Path, paused: &AtomicBool, recording: &Recording, e
         }
     })?;
     status(emit, "Загружаю распознавание речи…");
-    let env = ort::init().with_name("zaya-speech").build()?;
+    let env = ort::init().with_name("zaya").build()?;
     let mut transcriber = StreamingTranscriber::new(Parakeet::load(&env, &dir)?, Vad::new(&env)?);
 
     let (tx, rx) = mpsc::channel::<Vec<f32>>();

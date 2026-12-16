@@ -4947,7 +4947,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zaya-speech"
+name = "zaya"
 version = "0.2.0"
 dependencies = [
  "anyhow",

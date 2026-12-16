@@ -43,7 +43,7 @@ cargo_path.write_text(cargo)
 lock_path = pathlib.Path("src-tauri/Cargo.lock")
 lock = lock_path.read_text()
 lock, count = re.subn(
-    r'(name = "zaya-speech"\nversion = ")[^"]*(")',
+    r'(name = "zaya"\nversion = ")[^"]*(")',
     rf"\g<1>{version}\g<2>",
     lock,
     count=1,
@@ -61,7 +61,7 @@ else
   echo "Version is already $version; tagging current HEAD"
 fi
 
-git tag -a "v$version" -m "Zaya Speech v$version"
+git tag -a "v$version" -m "Zaya v$version"
 git push origin HEAD
 git push origin "v$version"
 echo "Pushed v$version — GitHub Actions will build and deploy the site."

@@ -2,8 +2,8 @@
   const DOWNLOADS_BASE = "/downloads/";
 
   const ASSETS = {
-    mac: "Zaya-Speech-macOS-Apple-Silicon.dmg",
-    windows: "Zaya-Speech-Windows-Setup.exe",
+    mac: "Zaya-macOS-Apple-Silicon.dmg",
+    windows: "Zaya-Windows-Setup.exe",
   };
 
   const ICONS = {

@@ -1,4 +1,4 @@
-# Zaya Speech — живые субтитры для любого звука
+# Zaya — живые субтитры для любого звука
 
 Программа слушает всё, что играет на компьютере: YouTube, стрим конференции, Zoom, плеер.
 Она распознаёт русскую и английскую речь прямо на компьютере, без интернета, и показывает
@@ -16,21 +16,21 @@
 
 ```
 cargo install tauri-cli --version "^2" --locked     # один раз, несколько минут
-git clone https://github.com/unitfact/zaya-speech.git
-cd zaya-speech
+git clone https://github.com/unitfact/zaya.git
+cd zaya
 cargo tauri build
 ```
 
 Готовая программа:
-- Windows: `src-tauri\target\release\zaya-speech.exe` (или установщик в `src-tauri\target\release\bundle\`);
-- macOS: `src-tauri/target/release/bundle/macos/Zaya Speech.app`.
+- Windows: `src-tauri\target\release\zaya.exe` (или установщик в `src-tauri\target\release\bundle\`);
+- macOS: `src-tauri/target/release/bundle/macos/Zaya.app`.
 
 Для разработки: `cargo tauri dev`.
 
 ## Сборки и лендинг
 
 Лендинг лежит в `site/`. На сайте нет ссылок на GitHub: установщики отдаются со своего домена
-по адресам `/downloads/Zaya-Speech-...` (nginx добавляет `Content-Disposition: attachment`,
+по адресам `/downloads/Zaya-...` (nginx добавляет `Content-Disposition: attachment`,
 поэтому файл сразу скачивается). Шрифт Inter лежит в репозитории (`site/fonts/`), внешних
 запросов у сайта нет.
 
@@ -46,7 +46,7 @@ cargo tauri build
 3. кладёт установщики в `site/downloads/` с `manifest.json` (версия, размеры), а артефакты
    обновления и `latest.json` — в `site/updates/`;
 4. собирает Docker-образ лендинга и публикует его в приватный GHCR:
-   `ghcr.io/unitfact/zaya-speech-landing:latest` и `:vX.Y.Z`;
+   `ghcr.io/unitfact/zaya:latest` и `:vX.Y.Z`;
 5. дёргает webhook Dokploy (`DOKPLOY_WEBHOOK_URL`) для передеплоя.
 
 ### Секреты и переменные GitHub
@@ -59,7 +59,7 @@ Settings → Secrets and variables → Actions:
 - Variables: `SITE_URL` — публичный адрес сайта без завершающего `/`, например `https://zaya.example`.
 
 Приватный ключ обновлений сгенерирован `cargo tauri signer generate` и лежит на VPS в
-`~/.config/zaya-speech/updater.key`. Публичный ключ прописан в `src-tauri/tauri.conf.json`.
+`~/.config/zaya/updater.key`. Публичный ключ прописан в `src-tauri/tauri.conf.json`.
 Если потерять приватный ключ, уже установленные приложения перестанут получать обновления.
 
 ### Автообновление
@@ -78,7 +78,7 @@ Dokploy стоит на отдельном сервере. Образ в GHCR п
    со scope `read:packages`. Скопировать токен.
 2. В Dokploy добавьте registry: URL `ghcr.io`, логин — ваш GitHub-логин, пароль — токен.
 3. Dokploy → Project → Create Service → Application → Provider **Docker** (образ):
-   `ghcr.io/unitfact/zaya-speech-landing:latest`, выберите созданный registry.
+   `ghcr.io/unitfact/zaya:latest`, выберите созданный registry.
 4. Domains → Add Domain: ваш домен, Container Port `80`, включите HTTPS (Let's Encrypt).
 5. Скопируйте Deploy Webhook URL приложения в GitHub secret `DOKPLOY_WEBHOOK_URL`.
 
@@ -94,8 +94,8 @@ scripts/release.sh 0.3.0
 Локальная проверка контейнера (установщики можно положить в `site/downloads/` вручную):
 
 ```
-docker build -t zaya-speech-landing .
-docker run --rm -p 8080:80 zaya-speech-landing
+docker build -t zaya .
+docker run --rm -p 8080:80 zaya
 ```
 
 Важно для продажи: репозиторий и образ в GHCR приватные, публичных GitHub Releases нет, но
@@ -111,7 +111,7 @@ docker run --rm -p 8080:80 zaya-speech-landing
 
 - **Субтитры** — включить или выключить;
 - **Запись текста** — всё, что появится в субтитрах, сохраняется в текстовый файл в
-  «Документы → Zaya Speech». Пока идёт запись, значок «CC» красный. Запись продолжается,
+  «Документы → Zaya». Пока идёт запись, значок «CC» красный. Запись продолжается,
   даже если субтитры выключены;
 - **Размер шрифта** (S / M / L), **строк на экране** (2 / 3 / 4), **фон субтитров** (прозрачность);
 - **Закрепить** — клики проходят сквозь субтитры;
