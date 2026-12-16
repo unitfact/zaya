@@ -296,7 +296,16 @@ jobs:
           OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           IMAGE="ghcr.io/${OWNER}/zaya"
           TAGS=(-t "${IMAGE}:latest" -t "${IMAGE}:${GITHUB_REF_NAME}")
-          docker build "${TAGS[@]}" .
+          ok=0
+          for attempt in 1 2 3; do
+            if docker build "${TAGS[@]}" .; then
+              ok=1
+              break
+            fi
+            echo "docker build failed (attempt ${attempt}/3)"
+            sleep $((attempt * 10))
+          done
+          [ "$ok" = 1 ]
           docker push "${IMAGE}:latest"
           docker push "${IMAGE}:${GITHUB_REF_NAME}"
 

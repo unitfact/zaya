@@ -1,4 +1,6 @@
-FROM nginx:alpine
+# Google's pull-through mirror of Docker Hub. Shared CI IPs (GitHub-hosted runners)
+# are often rate-limited or rejected by auth.docker.io.
+FROM mirror.gcr.io/library/nginx:alpine
 
 LABEL org.opencontainers.image.source="https://github.com/unitfact/zaya"
 LABEL org.opencontainers.image.description="Zaya landing page"
