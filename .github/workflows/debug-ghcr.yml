@@ -11,7 +11,7 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect token and registry permissions
+      - name: Inspect token and test GHCR push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -23,12 +23,28 @@ jobs:
           python3 - <<'PY'
           import base64, json
           d = json.load(open('/tmp/ghcr-token.json'))
-          print('token response keys:', list(d))
           t = d.get('token') or d.get('access_token') or ''
-          print('token length:', len(t))
-          if t.count('.') == 2:
-              p = t.split('.')[1]
-              p += '=' * (-len(p) % 4)
-              print('token payload:', base64.urlsafe_b64decode(p).decode())
+          print('token length:', len(t), 'dots:', t.count('.'), 'prefix:', repr(t[:12]))
+          parts = t.split('.')
+          if len(parts) >= 2:
+              p = parts[1] + '=' * (-len(parts[1]) % 4)
+              try:
+                  print('token payload:', base64.urlsafe_b64decode(p).decode())
+              except Exception as e:
+                  print('decode error:', e)
+          print('response keys:', list(d))
           PY
-          curl -sS -D - -o /dev/null -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/ | grep -iE '^HTTP/|^x-oauth-scopes|^x-accepted' || true
+          mkdir -p /tmp/t && cd /tmp/t
+          cat > Dockerfile <<'EOF'
+          FROM scratch
+          LABEL org.opencontainers.image.source="https://github.com/unitfact/zaya"
+          COPY index.html /index.html
+          EOF
+          echo hi > index.html
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          set +e
+          docker build -t ghcr.io/unitfact/zaya:ci-debug . ; echo "PLAIN_BUILD=$?"
+          docker push ghcr.io/unitfact/zaya:ci-debug ; echo "PLAIN_PUSH=$?"
+          docker buildx build --provenance=false --sbom=false -t ghcr.io/unitfact/zaya:ci-debug2 --push . ; echo "BUILDX_NOPROV_PUSH=$?"
+          set -e
+          docker logout ghcr.io || true
