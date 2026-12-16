@@ -55,11 +55,13 @@ jobs:
                            + "\nRun scripts/release.sh <version> or bump the version before tagging.")
 
               site = os.environ.get("SITE_URL", "").strip().rstrip("/")
-              if not site.startswith("https://"):
+              if not site.startswith(("https://", "http://")):
                   sys.exit(
                       "Repository variable SITE_URL is not set. Add it in GitHub: "
                       "Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL = https://<domain>"
                   )
+              if site.startswith("http://"):
+                  print(f"::warning::SITE_URL={site} uses HTTP. Allowed for a temporary test domain; switch to HTTPS for production.")
               print(f"Releasing v{version} for {site}")
           else:
               version = conf.get("version")
@@ -129,7 +131,12 @@ jobs:
           path = pathlib.Path("src-tauri/tauri.conf.json")
           conf = json.loads(path.read_text())
           if site:
-              conf.setdefault("plugins", {}).setdefault("updater", {})["endpoints"] = [f"{site}/updates/latest.json"]
+              updater = conf.setdefault("plugins", {}).setdefault("updater", {})
+              updater["endpoints"] = [f"{site}/updates/latest.json"]
+              if site.startswith("http://"):
+                  updater["dangerousInsecureTransportProtocol"] = True
+              else:
+                  updater.pop("dangerousInsecureTransportProtocol", None)
           path.write_text(json.dumps(conf, ensure_ascii=False, indent=2) + "\n")
           print("Updater endpoint:", conf["plugins"]["updater"]["endpoints"])
           PY
@@ -239,7 +246,7 @@ jobs:
           import pathlib
 
           site = os.environ["SITE_URL"].rstrip("/")
-          if not site.startswith("https://"):
+          if not site.startswith(("https://", "http://")):
               raise SystemExit("SITE_URL variable is not set")
 
           root = pathlib.Path("site/downloads")
