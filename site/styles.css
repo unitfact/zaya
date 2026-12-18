@@ -125,9 +125,13 @@ svg {
 }
 
 .brand-mark {
-  width: 28px;
+  display: block;
+  width: 32px;
   height: 28px;
   flex: none;
+  background-color: currentColor;
+  -webkit-mask: url("logo.png") no-repeat center / contain;
+  mask: url("logo.png") no-repeat center / contain;
 }
 
 .nav-links {
