@@ -161,6 +161,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: cargo tauri build --bundles ${{ matrix.bundles }}
 
+      - name: Verify macOS signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$PWD/src-tauri/target/release/bundle/macos/Zaya.app"
+          [ -d "$app" ] || { echo "App bundle not found"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 | tee /tmp/zaya-codesign.txt
+          grep -q "Signature=adhoc" /tmp/zaya-codesign.txt
+
       - name: Prepare artifacts (macOS)
         if: runner.os == 'macOS'
         shell: bash
